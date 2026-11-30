@@ -29,3 +29,5 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    # 签收确认等动作回传的取证凭据编号；不回传时维持历史口径。
+    credential_id: str | None = None

@@ -66,9 +66,22 @@ def get_recalibration_suggestions() -> dict:
 
 @router.post("/route-alert/assess/{route_id}")
 def assess_route_risk(route_id: str) -> dict:
-    """评估航线风险等级。"""
+    """评估航线风险等级（直接评估入口）。"""
     route_svc = SERVICES["route_alert"]
     result = route_svc.assess_route_risk(route_id)
+    return {"ok": True, "data": result}
+
+
+@router.post("/route-alert/trial-assess/{route_id}")
+def trial_assess_route_risk(
+    route_id: str, observation_ids: list[int] | None = None
+) -> dict:
+    """指定观测试算入口：只形成临时试算凭据，不得作为正式签收依据。"""
+    route_svc = SERVICES["route_alert"]
+    try:
+        result = route_svc.trial_assess_route_risk(route_id, observation_ids)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"ok": True, "data": result}
 
 
@@ -199,11 +212,31 @@ def generate_report_from_routes(route_ids: list[str]) -> dict:
 
 
 @router.post("/briefing/generate")
-def generate_flight_briefing(flight_no: str, airports: str, schedule: str) -> dict:
-    """基于航线预警和气象数据生成航班简报。链路：observation+route_alert→flight_briefing"""
+def generate_flight_briefing(
+    flight_no: str,
+    airports: str,
+    schedule: str,
+    request_id: str | None = None,
+) -> dict:
+    """基于航段取证结果生成可签收简报。链路：observation+route_alert→evidence→flight_briefing。
+
+    同一 request_id 的重试/并发请求幂等返回同一份简报，只会形成一份可签收结果。
+    """
     briefing_svc = SERVICES["flight_briefing"]
-    result = briefing_svc.generate_from_routes_and_weather(flight_no, airports, schedule)
+    result = briefing_svc.generate_from_routes_and_weather(
+        flight_no, airports, schedule, request_id)
     return {"ok": True, "data": result}
+
+
+@router.get("/briefing/evidence/{credential_id}")
+def get_briefing_evidence(credential_id: str) -> dict:
+    """查看取证凭据详情：版本、快照观测、活跃预警与当时风险/建议依据。"""
+    from app.services.evidence import evidence_ledger
+
+    record = evidence_ledger.get(credential_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="取证凭据不存在")
+    return {"ok": True, "data": record}
 
 
 @router.post("/capacity/auto-schedule")

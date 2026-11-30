@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any
 
 from app.services.base import BaseModuleService
+from app.services.evidence import evidence_ledger
 from app.store import store
 
 
@@ -17,6 +18,13 @@ class ObservationService(BaseModuleService):
     STATUS_ORDER = ["草稿", "待审核", "已审核", "已封存"]
     ACTION_RULES = {"审核记录": "已审核", "标注异常": "草稿", "封存归档": "已封存"}
     NEGATIVE_ACTIONS = ["标注异常"]
+
+    def run_action(self, entry_id: int, action: str, credential_id: str | None = None):
+        """观测审核/封存会改变取证取数集合，流转后推进数据版本。"""
+        entry, message = super().run_action(entry_id, action)
+        if entry is not None:
+            evidence_ledger.note_input_change(f"observation#{entry_id}:{action}")
+        return entry, message
 
     def get_observations_by_station(self, station_code: str) -> list[dict[str, Any]]:
         """获取指定站点的所有观测记录，供校准、趋势分析使用。"""
